@@ -6,3 +6,7 @@ node_modules
 out/
 dist/
 code.js
+
+# IDEs
+.vscode
+.idea

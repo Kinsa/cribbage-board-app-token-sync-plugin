@@ -544,15 +544,25 @@
         // Value cell
         const valueCell = document.createElement('td');
 
-        if (figmaVar && figmaVar.isAlias && figmaVar.aliasName) {
+        // If JSON is loaded, show JSON value; otherwise show Figma value
+        if (jsonTokens && jsonToken) {
+          // Show JSON value (either alias reference or direct value)
+          if (typeof jsonToken.value === 'string' && jsonToken.value.startsWith('{') && jsonToken.value.endsWith('}')) {
+            // It's an alias reference - show with arrow notation
+            const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
+            valueCell.textContent = `→ ${aliasRef}`;
+            valueCell.className = 'alias-info';
+          } else {
+            valueCell.textContent = normalizeTokenValue(jsonToken.value, jsonToken.type);
+          }
+        } else if (figmaVar && figmaVar.isAlias && figmaVar.aliasName) {
+          // No JSON loaded, show Figma alias
           valueCell.textContent = `→ ${figmaVar.aliasName}`;
           valueCell.className = 'alias-info';
           valueCell.setAttribute('data-alias-id', figmaVar.aliasId);
         } else if (figmaVar) {
+          // No JSON loaded, show Figma direct value
           valueCell.textContent = formatValue(figmaVar.value, figmaVar.resolvedType);
-        } else if (jsonToken) {
-          // Show JSON value for "New" tokens
-          valueCell.textContent = normalizeTokenValue(jsonToken.value);
         }
 
         // Actions cell

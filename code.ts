@@ -7,9 +7,11 @@
 // full browser environment (See https://www.figma.com/plugin-docs/how-plugins-run).
 
 // This shows the HTML page in "ui.html".
-figma.showUI(__html__);
-
-
+figma.showUI(__html__, {
+  width: 500,
+  height: 600,
+  themeColors: true
+});
 
 const fetchCollections = async () => {
   return await figma.variables.getLocalVariableCollectionsAsync();
@@ -41,32 +43,26 @@ const getVariablesForMode = async (collectionId: string, modeId: string) => {
     }));
 };
 
-fetchCollections().then(async collections => {
-  console.log(collections);
-  if (collections.length === 0) {
-    console.log("No variable collections found.");
-  } else {
-    collections.forEach(collection => {
-      console.log(`Collection Name: ${collection.name}, ID: ${collection.id}`);
-      collection.modes.forEach(mode => {
-        console.log(`Mode Name: ${mode.name}, ID: ${mode.modeId}`);
-      });
-
+// Handle messages from the UI
+figma.ui.onmessage = async (msg) => {
+  if (msg.type === 'get-collections') {
+    const collections = await fetchCollections();
+    figma.ui.postMessage({
+      type: 'collections-data',
+      collections: collections.map(c => ({
+        id: c.id,
+        name: c.name,
+        modes: c.modes.map(m => ({
+          modeId: m.modeId,
+          name: m.name
+        }))
+      }))
     });
-
-
-    const firstCollection = collections[0];
-    const firstMode = firstCollection.modes[0];
-
-    console.log(`\nFetching variables for Collection: ${firstCollection.name}, Mode: ${firstMode.name}`);
-    const variables = await getVariablesForMode(firstCollection.id, firstMode.modeId);
-    console.log(`Found ${variables.length} variables:`);
-    variables.forEach(v => {
-      console.log(`  - ${v.name} (${v.resolvedType}):`, v.value);
+  } else if (msg.type === 'get-variables') {
+    const variables = await getVariablesForMode(msg.collectionId, msg.modeId);
+    figma.ui.postMessage({
+      type: 'variables-data',
+      variables: variables
     });
   }
-}).catch(error => {
-  console.error("Error fetching variable collections:", error);
-}).finally(() => {
-  figma.closePlugin();
-});
+};

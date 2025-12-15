@@ -31,16 +31,48 @@ const getVariablesForMode = async (collectionId: string, modeId: string) => {
     collection.variableIds.map(id => figma.variables.getVariableByIdAsync(id))
   );
 
-  // Return variables with their values for the specific mode
-  return variables
-    .filter(v => v !== null)
-    .map(variable => ({
-      id: variable!.id,
-      name: variable!.name,
-      resolvedType: variable!.resolvedType,
-      value: variable!.valuesByMode[modeId],
-      scopes: variable!.scopes
-    }));
+  // Process each variable and resolve aliases
+  const processedVariables = await Promise.all(
+    variables
+      .filter(v => v !== null)
+      .map(async (variable) => {
+        const value = variable!.valuesByMode[modeId];
+        let processedValue = value;
+        let isAlias = false;
+        let aliasName = null;
+        let aliasId = null;
+
+        // Check if value is an alias (VariableAlias type)
+        if (value && typeof value === 'object' && 'type' in value && value.type === 'VARIABLE_ALIAS') {
+          isAlias = true;
+          aliasId = value.id;
+
+          // Resolve the alias to get its name
+          const aliasedVariable = await figma.variables.getVariableByIdAsync(value.id);
+          if (aliasedVariable) {
+            // Get the collection name for the aliased variable
+            const aliasedCollection = await figma.variables.getVariableCollectionByIdAsync(aliasedVariable.variableCollectionId);
+            const collectionPrefix = aliasedCollection ? `${aliasedCollection.name}/` : '';
+
+            aliasName = `${collectionPrefix}${aliasedVariable.name}`;
+            processedValue = aliasedVariable.valuesByMode[modeId];
+          }
+        }
+
+        return {
+          id: variable!.id,
+          name: variable!.name,
+          resolvedType: variable!.resolvedType,
+          value: processedValue,
+          isAlias: isAlias,
+          aliasName: aliasName,
+          aliasId: aliasId,
+          scopes: variable!.scopes
+        };
+      })
+  );
+
+  return processedVariables;
 };
 
 // Handle messages from the UI

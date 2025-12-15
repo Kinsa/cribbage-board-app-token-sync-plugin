@@ -77,6 +77,22 @@
     .hidden {
       display: none;
     }
+
+    .alias-badge {
+      display: inline-block;
+      background: #e3f2fd;
+      color: #1976d2;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-left: 6px;
+    }
+
+    .alias-info {
+      color: #333;
+      font-size: 12px;
+    }
   </style>
 </head>
 <body>
@@ -204,11 +220,29 @@
         const nameCell = document.createElement('td');
         nameCell.textContent = variable.name;
 
+        // Add alias badge if this is an alias
+        if (variable.isAlias) {
+          const badge = document.createElement('span');
+          badge.className = 'alias-badge';
+          badge.textContent = 'ALIAS';
+          nameCell.appendChild(badge);
+        }
+
         const typeCell = document.createElement('td');
         typeCell.textContent = variable.resolvedType;
 
         const valueCell = document.createElement('td');
-        valueCell.textContent = formatValue(variable.value, variable.resolvedType);
+
+        // Show alias information
+        if (variable.isAlias && variable.aliasName) {
+          valueCell.textContent = `→ ${variable.aliasName}`;
+          valueCell.className = 'alias-info';
+
+          // Store alias ID in data attribute for future token comparison
+          valueCell.setAttribute('data-alias-id', variable.aliasId);
+        } else {
+          valueCell.textContent = formatValue(variable.value, variable.resolvedType);
+        }
 
         row.appendChild(nameCell);
         row.appendChild(typeCell);

@@ -1,6 +1,6 @@
 # Cribbage Board App Token Sync Plugin
 
-This plugin can be used to keep the variables in the [Cribbage Board App Figma file](https://www.figma.com/design/VzH7RgiOq6Q2B3O73NJe36/Cribbage-Board?node-id=19-57&m=dev) in sync with the [Cribbage Board App Tokens Project](https://github.com/Kinsa/cribbage-board-app-tokens).
+This plugin can be used to keep the variables in the [Cribbage Board App Figma file](https://www.figma.com/design/VzH7RgiOq6Q2B3O73NJe36/Cribbage-Board?node-id=19-57&m=dev) in sync with the design tokens in the [Cribbage Board App Tokens Project](https://github.com/Kinsa/cribbage-board-app-tokens).
 
 ## Installation
 

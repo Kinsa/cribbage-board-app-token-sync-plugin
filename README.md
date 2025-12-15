@@ -66,19 +66,37 @@ We recommend writing TypeScript code using Visual Studio code:
 
 That's it! Visual Studio Code will regenerate the JavaScript file every time you save.
 
-##### Running Tests
-
-Tests are written in Mocha + Chai and can be found in the `test/` directory. To run tests: `npm run test`.
-
 ##### Linting and Formatting
 
 Use ESLint to check for code issues:
+
 - `npm run lint` - Check for linting errors
 - `npm run lint:fix` - Auto-fix linting errors
 
 Use Prettier to format code:
+
 - `npm run format` - Format all files with Prettier
 - `npm run format:check` - Check if files are formatted correctly
+
+##### Running Tests
+
+Tests are written in Mocha + Chai and can be found in the `test/` directory. To run tests: `npm run test`.
+
+##### Contributing
+
+1. Clone the project and create a new branch
+2. Install the requisite version of Node.js using [Mise](https://mise.jdx.dev): `mise install`
+3. Install the project: `npm install`
+4. Edit: the main files are `code.ts`, `ui.html`, and `manifest.json`
+5. Create any unit tests for functionality using Mocha and Chai in the `test/` directory
+6. Run tests: `npm run test`
+7. Check linting: `npm run lint`
+8. Format code: `npm run format`
+9. Run `npm run build` to regenerate outputs
+10. Commit; Prettier and ESLint will run automatically via the pre-commit hook to format and fix your code.
+11. Push and submit a pull request to the `main` branch. Tests will run automatically; resolve any issues and re-run `npm run test` until they pass before trying to push again.
+
+By contributing, you agree that your contributions will be licensed under the Apache License 2.0. See [LICENSE](LICENSE) for details.
 
 ## Use In Figma
 
@@ -95,10 +113,6 @@ Upload the matching `.tokens.json` file from the `tokens/` directory of the [Cri
 - **Updated** - The token exists in both places but the value has changed in the JSON file. Click "Update in Figma" to update it.
 - **Removed** - The token exists in Figma but not in the JSON file. Click "Remove from Figma" to delete it.
 - **Missing Dep** - The token references an alias that doesn't exist yet. You must first add the referenced token (usually a primitive) before you can add or update this token.
-
-## Contributing
-
-This project is licensed under the Apache License 2.0. By contributing, you agree that your contributions will be licensed under the same license. See [LICENSE](LICENSE) for details.
 
 ## License
 

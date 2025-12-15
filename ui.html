@@ -249,12 +249,60 @@
       return result;
     }
 
+    // Convert RGBA color object to 8-char hex string (e.g., #rrggbbaa)
+    function rgbaToHex(r, g, b, a = 1) {
+      const toHex = (n) => {
+        const hex = Math.round(n).toString(16).padStart(2, '0');
+        return hex;
+      };
+
+      const rHex = toHex(r);
+      const gHex = toHex(g);
+      const bHex = toHex(b);
+      const aHex = toHex(a * 255);
+
+      return `#${rHex}${gHex}${bHex}${aHex}`;
+    }
+
+    // Normalize color values for comparison
+    function normalizeColorValue(value, type) {
+      if (type === 'COLOR' || type === 'color') {
+        // If it's a Figma color object {r, g, b, a}
+        if (typeof value === 'object' && value.r !== undefined) {
+          const r = Math.round(value.r * 255);
+          const g = Math.round(value.g * 255);
+          const b = Math.round(value.b * 255);
+          const a = value.a !== undefined ? value.a : 1;
+          return rgbaToHex(r, g, b, a);
+        }
+
+        // If it's already a hex string, normalize to lowercase 8-char format
+        if (typeof value === 'string' && value.startsWith('#')) {
+          const hex = value.toLowerCase();
+          // If 6-char hex, add 'ff' for full opacity
+          if (hex.length === 7) {
+            return hex + 'ff';
+          }
+          return hex;
+        }
+      }
+
+      return value;
+    }
+
     // Normalize token value for comparison (remove braces from aliases)
     // Note: dots are already converted to slashes in flattenTokens when building token names
-    function normalizeTokenValue(value) {
+    function normalizeTokenValue(value, type) {
       if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
         return value.slice(1, -1).replace(/\./g, '/'); // Remove { and } and convert dots to slashes for alias references
       }
+
+      // Normalize color values
+      const normalizedColor = normalizeColorValue(value, type);
+      if (normalizedColor !== value) {
+        return normalizedColor;
+      }
+
       return value;
     }
 
@@ -347,8 +395,17 @@
             statusTooltip = 'This token exists in Figma but not in the JSON file.';
           } else if (figmaVar && jsonToken) {
             // Token exists in both - check if values match
-            const figmaValue = figmaVar.isAlias ? figmaVar.aliasName : formatValue(figmaVar.value, figmaVar.resolvedType);
-            const jsonValue = normalizeTokenValue(jsonToken.value);
+            let figmaValue, jsonValue;
+
+            if (figmaVar.isAlias) {
+              // For aliases, compare the alias reference names
+              figmaValue = figmaVar.aliasName;
+              jsonValue = normalizeTokenValue(jsonToken.value, jsonToken.type);
+            } else {
+              // For direct values, normalize both for comparison
+              figmaValue = normalizeTokenValue(figmaVar.value, figmaVar.resolvedType);
+              jsonValue = normalizeTokenValue(jsonToken.value, jsonToken.type);
+            }
 
             if (figmaValue !== jsonValue) {
               status = 'updated';

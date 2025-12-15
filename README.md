@@ -31,38 +31,43 @@ https://www.figma.com/plugin-docs/plugin-quickstart-guide/
 
 This plugin template uses Typescript and NPM, two standard tools in creating JavaScript applications.
 
-First, download Node.js which comes with NPM. This will allow you to install TypeScript and other
-libraries. You can find the download link here:
+First, download Node.js which comes with NPM. This will allow you to install TypeScript and other libraries. You can [download it directly](https://nodejs.org/en/download/), but we recommend using [Mise](https://mise.jdx.dev/getting-started.html) which we recommend installing via [Homebrew](https://brew.sh).
 
-https://nodejs.org/en/download/
+1. Install Homebrew using the one-line command from https://brew.sh
+2. Install Mise using Homebrew:
 
-Next, install TypeScript using the command:
+    ```bash
+    # sh
+    brew install mise
+    ```
 
-npm install -g typescript
+3. Use Mise to install the project-specified version of Node.js: 
 
-Finally, in the directory of your plugin, get the latest type definitions for the plugin API by running:
+    ```bash
+    # sh
+    mise install
+    ```
 
-npm install --save-dev @figma/plugin-typings
+Once you have Node.js installed, install the project and its dependencies:
 
-If you are familiar with JavaScript, TypeScript will look very familiar. In fact, valid JavaScript code
-is already valid Typescript code.
+```bash
+# sh
+npm install
+```
 
-TypeScript adds type annotations to variables. This allows code editors such as Visual Studio Code
-to provide information about the Figma API while you are writing code, as well as help catch bugs
-you previously didn't notice.
+If you are familiar with JavaScript, TypeScript will look very familiar. In fact, valid JavaScript code is already valid Typescript code.
+
+TypeScript adds type annotations to variables. This allows code editors such as Visual Studio Code to provide information about the Figma API while you are writing code, as well as help catch bugs you previously didn't notice.
 
 For more information, visit https://www.typescriptlang.org/
 
-Using TypeScript requires a compiler to convert TypeScript (code.ts) into JavaScript (code.js)
-for the browser to run.
+Using TypeScript requires a compiler to convert TypeScript (code.ts) into JavaScript (code.js) or the browser to run.
 
 We recommend writing TypeScript code using Visual Studio code:
 
 1. Download Visual Studio Code if you haven't already: https://code.visualstudio.com/.
 2. Open this directory in Visual Studio Code.
-3. Compile TypeScript to JavaScript: Run the "Terminal > Run Build Task..." menu item,
-   then select "npm: watch". You will have to do this again every time
-   you reopen Visual Studio Code.
+3. Compile TypeScript to JavaScript: Run the "Terminal > Run Build Task..." menu item,    then select "npm: watch". You will have to do this again every time you reopen Visual Studio Code.
 
 That's it! Visual Studio Code will regenerate the JavaScript file every time you save.
 
@@ -85,9 +90,11 @@ Tests are written in Mocha + Chai and can be found in the `test/` directory. To 
 ##### Contributing
 
 1. Clone the project and create a new branch
-2. Install the requisite version of Node.js using [Mise](https://mise.jdx.dev): `mise install`
+2. Install the requisite version of Node.js using Mise: `mise install`
 3. Install the project: `npm install`
-4. Edit: the main files are `code.ts`, `ui.html`, and `manifest.json`
+4. Edit: 
+    - The main files are `code.ts`, `ui.html`, and `manifest.json`
+    - Any reusable utilities should go in `src/` and have corresponding tests in `test/`
 5. Create any unit tests for functionality using Mocha and Chai in the `test/` directory
 6. Run tests: `npm run test`
 7. Check linting: `npm run lint`

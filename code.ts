@@ -2,7 +2,7 @@
 figma.showUI(__html__, {
   width: 800,
   height: 600,
-  themeColors: true
+  themeColors: true,
 });
 
 const fetchCollections = async () => {
@@ -14,7 +14,7 @@ const getVariablesForMode = async (collectionId: string, modeId: string) => {
   const collection = await figma.variables.getVariableCollectionByIdAsync(collectionId);
 
   if (!collection) {
-    console.log("Collection not found");
+    console.log('Collection not found');
     return [];
   }
 
@@ -27,7 +27,7 @@ const getVariablesForMode = async (collectionId: string, modeId: string) => {
   const processedVariables = await Promise.all(
     variables
       .filter(v => v !== null)
-      .map(async (variable) => {
+      .map(async variable => {
         const value = variable!.valuesByMode[modeId];
         let processedValue = value;
         let isAlias = false;
@@ -35,7 +35,12 @@ const getVariablesForMode = async (collectionId: string, modeId: string) => {
         let aliasId = null;
 
         // Check if value is an alias (VariableAlias type)
-        if (value && typeof value === 'object' && 'type' in value && value.type === 'VARIABLE_ALIAS') {
+        if (
+          value &&
+          typeof value === 'object' &&
+          'type' in value &&
+          value.type === 'VARIABLE_ALIAS'
+        ) {
           isAlias = true;
           aliasId = value.id;
 
@@ -43,7 +48,9 @@ const getVariablesForMode = async (collectionId: string, modeId: string) => {
           const aliasedVariable = await figma.variables.getVariableByIdAsync(value.id);
           if (aliasedVariable) {
             // Get the collection name for the aliased variable
-            const aliasedCollection = await figma.variables.getVariableCollectionByIdAsync(aliasedVariable.variableCollectionId);
+            const aliasedCollection = await figma.variables.getVariableCollectionByIdAsync(
+              aliasedVariable.variableCollectionId
+            );
             const collectionPrefix = aliasedCollection ? `${aliasedCollection.name}/` : '';
 
             aliasName = `${collectionPrefix}${aliasedVariable.name}`;
@@ -59,7 +66,7 @@ const getVariablesForMode = async (collectionId: string, modeId: string) => {
           isAlias: isAlias,
           aliasName: aliasName,
           aliasId: aliasId,
-          scopes: variable!.scopes
+          scopes: variable!.scopes,
         };
       })
   );
@@ -83,7 +90,7 @@ function hexToRgba(hex: string): RGB | RGBA {
 }
 
 // Handle messages from the UI
-figma.ui.onmessage = async (msg) => {
+figma.ui.onmessage = async msg => {
   if (msg.type === 'get-collections') {
     const collections = await fetchCollections();
     figma.ui.postMessage({
@@ -93,27 +100,27 @@ figma.ui.onmessage = async (msg) => {
         name: c.name,
         modes: c.modes.map(m => ({
           modeId: m.modeId,
-          name: m.name
-        }))
-      }))
+          name: m.name,
+        })),
+      })),
     });
   } else if (msg.type === 'get-variables') {
     const variables = await getVariablesForMode(msg.collectionId, msg.modeId);
     figma.ui.postMessage({
       type: 'variables-data',
-      variables: variables
+      variables: variables,
     });
   } else if (msg.type === 'sync-token') {
     try {
       await handleTokenSync(msg);
       figma.ui.postMessage({
         type: 'sync-complete',
-        message: `Successfully ${msg.action}ed token: ${msg.tokenName}`
+        message: `Successfully ${msg.action}ed token: ${msg.tokenName}`,
       });
     } catch (error) {
       figma.ui.postMessage({
         type: 'sync-error',
-        message: error instanceof Error ? error.message : 'Unknown error'
+        message: error instanceof Error ? error.message : 'Unknown error',
       });
     }
   }
@@ -144,7 +151,6 @@ async function handleTokenSync(msg: SyncMessage) {
     // Set the value
     const value = await parseTokenValue(jsonToken.value, jsonToken.type, collection);
     variable.setValueForMode(modeId, value);
-
   } else if (action === 'update' && jsonToken && figmaVar) {
     // Update existing variable
     const variable = await figma.variables.getVariableByIdAsync(figmaVar.id);
@@ -154,7 +160,6 @@ async function handleTokenSync(msg: SyncMessage) {
 
     const value = await parseTokenValue(jsonToken.value, jsonToken.type, collection);
     variable.setValueForMode(modeId, value);
-
   } else if (action === 'remove' && figmaVar) {
     // Remove variable
     const variable = await figma.variables.getVariableByIdAsync(figmaVar.id);
@@ -166,7 +171,11 @@ async function handleTokenSync(msg: SyncMessage) {
   }
 }
 
-async function parseTokenValue(value: string, type: string, _collection: VariableCollection): Promise<VariableValue> {
+async function parseTokenValue(
+  value: string,
+  type: string,
+  _collection: VariableCollection
+): Promise<VariableValue> {
   // Check if it's an alias reference
   if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
     const aliasPath = value.slice(1, -1).replace(/\./g, '/');

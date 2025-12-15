@@ -1,668 +1,690 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head>
-  <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-      padding: 16px;
-      margin: 0;
-    }
-
-    h2 {
-      margin: 0 0 16px 0;
-      font-size: 16px;
-      font-weight: 600;
-    }
-
-    .form-group {
-      margin-bottom: 16px;
-    }
-
-    label {
-      display: block;
-      margin-bottom: 4px;
-      font-size: 12px;
-      font-weight: 500;
-      color: #333;
-    }
-
-    select {
-      width: 100%;
-      padding: 8px;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      font-size: 12px;
-      background: white;
-    }
-
-    select:disabled, input[type="file"]:disabled {
-      background: #f5f5f5;
-      color: #999;
-      cursor: not-allowed;
-    }
-
-    input[type="file"] {
-      width: 100%;
-      padding: 8px;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      font-size: 12px;
-      background: white;
-    }
-
-    #tableContainer {
-      margin-top: 24px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-    }
-
-    th, td {
-      padding: 8px;
-      text-align: left;
-      border-bottom: 1px solid #e0e0e0;
-    }
-
-    th {
-      background: #f5f5f5;
-      font-weight: 600;
-      color: #333;
-    }
-
-    tr:hover {
-      background: #fafafa;
-    }
-
-    .no-data {
-      text-align: center;
-      padding: 24px;
-      color: #999;
-      font-size: 12px;
-    }
-
-    .hidden {
-      display: none;
-    }
-
-    .alias-badge {
-      display: inline-block;
-      background: #e3f2fd;
-      color: #0d47a1;
-      padding: 2px 6px;
-      border-radius: 3px;
-      font-size: 10px;
-      font-weight: 600;
-      margin-left: 6px;
-    }
-
-    .alias-info {
-      color: #333;
-      font-size: 12px;
-    }
-
-    .status-badge {
-      display: inline-block;
-      padding: 4px 8px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-    }
-
-    .status-new {
-      background: #e8f5e9;
-      color: #1b5e20;
-    }
-
-    .status-removed {
-      background: #ffebee;
-      color: #b71c1c;
-    }
-
-    .status-updated {
-      background: #fff3e0;
-      color: #e65100;
-    }
-
-    .status-match {
-      background: #f5f5f5;
-      color: #424242;
-    }
-
-    .status-missing-dependency {
-      background: #fff9c4;
-      color: #bc5100;
-    }
-
-    .action-button {
-      padding: 4px 8px;
-      border: none;
-      border-radius: 4px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-left: 8px;
-    }
-
-    .action-button:hover {
-      opacity: 0.8;
-    }
-
-    .action-button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    .action-add {
-      background: #1b5e20;
-      color: white;
-    }
-
-    .action-remove {
-      background: #b71c1c;
-      color: white;
-    }
-
-    .action-update {
-      background: #e65100;
-      color: white;
-    }
-  </style>
-</head>
-<body>
-  <h2>Figma Token Sync</h2>
-
-  <div class="form-group">
-    <label for="collectionSelect">1. Select Collection</label>
-    <select id="collectionSelect">
-      <option value="">Loading collections...</option>
-    </select>
-  </div>
-
-  <div class="form-group">
-    <label for="modeSelect">2. Select Mode</label>
-    <select id="modeSelect" disabled>
-      <option value="">Select a collection first</option>
-    </select>
-  </div>
-
-  <div class="form-group">
-    <label for="tokenFileInput">3. Upload Tokens JSON File to Compare (Optional)</label>
-    <input type="file" id="tokenFileInput" accept=".json" disabled>
-  </div>
-
-  <div id="tableContainer" class="hidden">
-    <h3 style="font-size: 14px; margin: 0 0 12px 0;">Variables</h3>
-    <table id="variablesTable">
-      <thead>
-        <tr>
-          <th id="statusHeader" class="hidden">Status</th>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Value</th>
-          <th id="actionsHeader" class="hidden">Actions</th>
-        </tr>
-      </thead>
-      <tbody id="tableBody">
-      </tbody>
-    </table>
-  </div>
-
-  <script>
-    let collections = [];
-    let currentVariables = [];
-    let jsonTokens = null;
-
-    // Request collections from plugin code
-    parent.postMessage({ pluginMessage: { type: 'get-collections' } }, '*');
-
-    // Handle messages from plugin code
-    window.onmessage = (event) => {
-      const msg = event.data.pluginMessage;
-
-      if (msg.type === 'collections-data') {
-        collections = msg.collections;
-        populateCollectionSelect();
-      } else if (msg.type === 'variables-data') {
-        currentVariables = msg.variables;
-        displayVariables();
-      } else if (msg.type === 'sync-complete') {
-        alert(msg.message);
-        // Refresh variables after sync
-        const collectionId = document.getElementById('collectionSelect').value;
-        const modeId = document.getElementById('modeSelect').value;
-        parent.postMessage({
-          pluginMessage: {
-            type: 'get-variables',
-            collectionId: collectionId,
-            modeId: modeId
-          }
-        }, '*');
-      } else if (msg.type === 'sync-error') {
-        alert('Error: ' + msg.message);
+  <head>
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell,
+          sans-serif;
+        padding: 16px;
+        margin: 0;
       }
-    };
 
-    // Sync token function
-    function syncToken(action, tokenName, jsonToken, figmaVar) {
-      const collectionId = document.getElementById('collectionSelect').value;
-      const modeId = document.getElementById('modeSelect').value;
+      h2 {
+        margin: 0 0 16px 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
 
-      parent.postMessage({
-        pluginMessage: {
-          type: 'sync-token',
-          action: action,
-          tokenName: tokenName,
-          jsonToken: jsonToken,
-          figmaVar: figmaVar,
-          collectionId: collectionId,
-          modeId: modeId
+      .form-group {
+        margin-bottom: 16px;
+      }
+
+      label {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #333;
+      }
+
+      select {
+        width: 100%;
+        padding: 8px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font-size: 12px;
+        background: white;
+      }
+
+      select:disabled,
+      input[type='file']:disabled {
+        background: #f5f5f5;
+        color: #999;
+        cursor: not-allowed;
+      }
+
+      input[type='file'] {
+        width: 100%;
+        padding: 8px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font-size: 12px;
+        background: white;
+      }
+
+      #tableContainer {
+        margin-top: 24px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      th,
+      td {
+        padding: 8px;
+        text-align: left;
+        border-bottom: 1px solid #e0e0e0;
+      }
+
+      th {
+        background: #f5f5f5;
+        font-weight: 600;
+        color: #333;
+      }
+
+      tr:hover {
+        background: #fafafa;
+      }
+
+      .no-data {
+        text-align: center;
+        padding: 24px;
+        color: #999;
+        font-size: 12px;
+      }
+
+      .hidden {
+        display: none;
+      }
+
+      .alias-badge {
+        display: inline-block;
+        background: #e3f2fd;
+        color: #0d47a1;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-size: 10px;
+        font-weight: 600;
+        margin-left: 6px;
+      }
+
+      .alias-info {
+        color: #333;
+        font-size: 12px;
+      }
+
+      .status-badge {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+
+      .status-new {
+        background: #e8f5e9;
+        color: #1b5e20;
+      }
+
+      .status-removed {
+        background: #ffebee;
+        color: #b71c1c;
+      }
+
+      .status-updated {
+        background: #fff3e0;
+        color: #e65100;
+      }
+
+      .status-match {
+        background: #f5f5f5;
+        color: #424242;
+      }
+
+      .status-missing-dependency {
+        background: #fff9c4;
+        color: #bc5100;
+      }
+
+      .action-button {
+        padding: 4px 8px;
+        border: none;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-left: 8px;
+      }
+
+      .action-button:hover {
+        opacity: 0.8;
+      }
+
+      .action-button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .action-add {
+        background: #1b5e20;
+        color: white;
+      }
+
+      .action-remove {
+        background: #b71c1c;
+        color: white;
+      }
+
+      .action-update {
+        background: #e65100;
+        color: white;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Figma Token Sync</h2>
+
+    <div class="form-group">
+      <label for="collectionSelect">1. Select Collection</label>
+      <select id="collectionSelect">
+        <option value="">Loading collections...</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="modeSelect">2. Select Mode</label>
+      <select id="modeSelect" disabled>
+        <option value="">Select a collection first</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="tokenFileInput">3. Upload Tokens JSON File to Compare (Optional)</label>
+      <input type="file" id="tokenFileInput" accept=".json" disabled />
+    </div>
+
+    <div id="tableContainer" class="hidden">
+      <h3 style="font-size: 14px; margin: 0 0 12px 0">Variables</h3>
+      <table id="variablesTable">
+        <thead>
+          <tr>
+            <th id="statusHeader" class="hidden">Status</th>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Value</th>
+            <th id="actionsHeader" class="hidden">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+
+    <script>
+      let collections = [];
+      let currentVariables = [];
+      let jsonTokens = null;
+
+      // Request collections from plugin code
+      parent.postMessage({ pluginMessage: { type: 'get-collections' } }, '*');
+
+      // Handle messages from plugin code
+      window.onmessage = event => {
+        const msg = event.data.pluginMessage;
+
+        if (msg.type === 'collections-data') {
+          collections = msg.collections;
+          populateCollectionSelect();
+        } else if (msg.type === 'variables-data') {
+          currentVariables = msg.variables;
+          displayVariables();
+        } else if (msg.type === 'sync-complete') {
+          alert(msg.message);
+          // Refresh variables after sync
+          const collectionId = document.getElementById('collectionSelect').value;
+          const modeId = document.getElementById('modeSelect').value;
+          parent.postMessage(
+            {
+              pluginMessage: {
+                type: 'get-variables',
+                collectionId: collectionId,
+                modeId: modeId,
+              },
+            },
+            '*'
+          );
+        } else if (msg.type === 'sync-error') {
+          alert('Error: ' + msg.message);
         }
-      }, '*');
-    }
-
-    function populateCollectionSelect() {
-      const select = document.getElementById('collectionSelect');
-      select.innerHTML = '<option value="">Choose a collection</option>';
-
-      collections.forEach(collection => {
-        const option = document.createElement('option');
-        option.value = collection.id;
-        option.textContent = collection.name;
-        select.appendChild(option);
-      });
-    }
-
-    function populateModeSelect(collectionId) {
-      const collection = collections.find(c => c.id === collectionId);
-      const select = document.getElementById('modeSelect');
-
-      if (!collection) {
-        select.disabled = true;
-        select.innerHTML = '<option value="">Select a collection first</option>';
-        return;
-      }
-
-      select.innerHTML = '<option value="">Choose a mode</option>';
-      collection.modes.forEach(mode => {
-        const option = document.createElement('option');
-        option.value = mode.modeId;
-        option.textContent = mode.name;
-        select.appendChild(option);
-      });
-
-      select.disabled = false;
-    }
-
-    // Flatten nested JSON token structure into a flat map (using slashes to match Figma naming)
-    function flattenTokens(obj, parentKey = '') {
-      const result = {};
-
-      for (const key in obj) {
-        // Figma uses `/` as separator for nested tokens
-        const newKey = parentKey ? `${parentKey}/${key}` : key;
-
-        // Check if this is a token definition (has $value)
-        if (obj[key] && typeof obj[key] === 'object' && '$value' in obj[key]) {
-          result[newKey] = {
-            value: obj[key].$value,
-            type: obj[key].$type,
-            description: obj[key].$description
-          };
-        } else if (obj[key] && typeof obj[key] === 'object') {
-          // Recursively flatten nested objects
-          Object.assign(result, flattenTokens(obj[key], newKey));
-        }
-      }
-
-      return result;
-    }
-
-    // Convert RGBA color object to 8-char hex string (e.g., #rrggbbaa)
-    function rgbaToHex(r, g, b, a = 1) {
-      const toHex = (n) => {
-        const hex = Math.round(n).toString(16).padStart(2, '0');
-        return hex;
       };
 
-      const rHex = toHex(r);
-      const gHex = toHex(g);
-      const bHex = toHex(b);
-      const aHex = toHex(a * 255);
+      // Sync token function
+      function syncToken(action, tokenName, jsonToken, figmaVar) {
+        const collectionId = document.getElementById('collectionSelect').value;
+        const modeId = document.getElementById('modeSelect').value;
 
-      return `#${rHex}${gHex}${bHex}${aHex}`;
-    }
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: 'sync-token',
+              action: action,
+              tokenName: tokenName,
+              jsonToken: jsonToken,
+              figmaVar: figmaVar,
+              collectionId: collectionId,
+              modeId: modeId,
+            },
+          },
+          '*'
+        );
+      }
 
-    // Normalize color values for comparison
-    function normalizeColorValue(value, type) {
-      if (type === 'COLOR' || type === 'color') {
-        // If it's a Figma color object {r, g, b, a}
-        if (typeof value === 'object' && value.r !== undefined) {
-          const r = Math.round(value.r * 255);
-          const g = Math.round(value.g * 255);
-          const b = Math.round(value.b * 255);
-          const a = value.a !== undefined ? value.a : 1;
-          return rgbaToHex(r, g, b, a);
+      function populateCollectionSelect() {
+        const select = document.getElementById('collectionSelect');
+        select.innerHTML = '<option value="">Choose a collection</option>';
+
+        collections.forEach(collection => {
+          const option = document.createElement('option');
+          option.value = collection.id;
+          option.textContent = collection.name;
+          select.appendChild(option);
+        });
+      }
+
+      function populateModeSelect(collectionId) {
+        const collection = collections.find(c => c.id === collectionId);
+        const select = document.getElementById('modeSelect');
+
+        if (!collection) {
+          select.disabled = true;
+          select.innerHTML = '<option value="">Select a collection first</option>';
+          return;
         }
 
-        // If it's already a hex string, normalize to lowercase 8-char format
-        if (typeof value === 'string' && value.startsWith('#')) {
-          const hex = value.toLowerCase();
-          // If 6-char hex, add 'ff' for full opacity
-          if (hex.length === 7) {
-            return hex + 'ff';
+        select.innerHTML = '<option value="">Choose a mode</option>';
+        collection.modes.forEach(mode => {
+          const option = document.createElement('option');
+          option.value = mode.modeId;
+          option.textContent = mode.name;
+          select.appendChild(option);
+        });
+
+        select.disabled = false;
+      }
+
+      // Flatten nested JSON token structure into a flat map (using slashes to match Figma naming)
+      function flattenTokens(obj, parentKey = '') {
+        const result = {};
+
+        for (const key in obj) {
+          // Figma uses `/` as separator for nested tokens
+          const newKey = parentKey ? `${parentKey}/${key}` : key;
+
+          // Check if this is a token definition (has $value)
+          if (obj[key] && typeof obj[key] === 'object' && '$value' in obj[key]) {
+            result[newKey] = {
+              value: obj[key].$value,
+              type: obj[key].$type,
+              description: obj[key].$description,
+            };
+          } else if (obj[key] && typeof obj[key] === 'object') {
+            // Recursively flatten nested objects
+            Object.assign(result, flattenTokens(obj[key], newKey));
           }
+        }
+
+        return result;
+      }
+
+      // Convert RGBA color object to 8-char hex string (e.g., #rrggbbaa)
+      function rgbaToHex(r, g, b, a = 1) {
+        const toHex = n => {
+          const hex = Math.round(n).toString(16).padStart(2, '0');
           return hex;
+        };
+
+        const rHex = toHex(r);
+        const gHex = toHex(g);
+        const bHex = toHex(b);
+        const aHex = toHex(a * 255);
+
+        return `#${rHex}${gHex}${bHex}${aHex}`;
+      }
+
+      // Normalize color values for comparison
+      function normalizeColorValue(value, type) {
+        if (type === 'COLOR' || type === 'color') {
+          // If it's a Figma color object {r, g, b, a}
+          if (typeof value === 'object' && value.r !== undefined) {
+            const r = Math.round(value.r * 255);
+            const g = Math.round(value.g * 255);
+            const b = Math.round(value.b * 255);
+            const a = value.a !== undefined ? value.a : 1;
+            return rgbaToHex(r, g, b, a);
+          }
+
+          // If it's already a hex string, normalize to lowercase 8-char format
+          if (typeof value === 'string' && value.startsWith('#')) {
+            const hex = value.toLowerCase();
+            // If 6-char hex, add 'ff' for full opacity
+            if (hex.length === 7) {
+              return hex + 'ff';
+            }
+            return hex;
+          }
         }
+
+        return value;
       }
 
-      return value;
-    }
-
-    // Normalize token value for comparison (remove braces from aliases)
-    // Note: dots are already converted to slashes in flattenTokens when building token names
-    function normalizeTokenValue(value, type) {
-      if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
-        return value.slice(1, -1).replace(/\./g, '/'); // Remove { and } and convert dots to slashes for alias references
-      }
-
-      // Normalize color values
-      const normalizedColor = normalizeColorValue(value, type);
-      if (normalizedColor !== value) {
-        return normalizedColor;
-      }
-
-      return value;
-    }
-
-    // Check if a token value references an alias that doesn't exist
-    function hasMissingDependency(tokenValue, allTokenNames) {
-      if (typeof tokenValue === 'string' && tokenValue.startsWith('{') && tokenValue.endsWith('}')) {
-        const aliasRef = tokenValue.slice(1, -1).replace(/\./g, '/');
-        // Check if the referenced token exists in our token list
-        return !allTokenNames.has(aliasRef);
-      }
-      return false;
-    }
-
-    function formatValue(value, type) {
-      if (value === null || value === undefined) {
-        return 'N/A';
-      }
-
-      if (type === 'COLOR') {
-        if (typeof value === 'object' && value.r !== undefined) {
-          const r = Math.round(value.r * 255);
-          const g = Math.round(value.g * 255);
-          const b = Math.round(value.b * 255);
-          const a = value.a !== undefined ? value.a : 1;
-          return `rgba(${r}, ${g}, ${b}, ${a})`;
+      // Normalize token value for comparison (remove braces from aliases)
+      // Note: dots are already converted to slashes in flattenTokens when building token names
+      function normalizeTokenValue(value, type) {
+        if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
+          return value.slice(1, -1).replace(/\./g, '/'); // Remove { and } and convert dots to slashes for alias references
         }
+
+        // Normalize color values
+        const normalizedColor = normalizeColorValue(value, type);
+        if (normalizedColor !== value) {
+          return normalizedColor;
+        }
+
+        return value;
       }
 
-      if (typeof value === 'object') {
-        return JSON.stringify(value);
+      // Check if a token value references an alias that doesn't exist
+      function hasMissingDependency(tokenValue, allTokenNames) {
+        if (
+          typeof tokenValue === 'string' &&
+          tokenValue.startsWith('{') &&
+          tokenValue.endsWith('}')
+        ) {
+          const aliasRef = tokenValue.slice(1, -1).replace(/\./g, '/');
+          // Check if the referenced token exists in our token list
+          return !allTokenNames.has(aliasRef);
+        }
+        return false;
       }
 
-      return String(value);
-    }
+      function formatValue(value, type) {
+        if (value === null || value === undefined) {
+          return 'N/A';
+        }
 
-    function displayVariables() {
-      const container = document.getElementById('tableContainer');
-      const tbody = document.getElementById('tableBody');
-      const statusHeader = document.getElementById('statusHeader');
-      const actionsHeader = document.getElementById('actionsHeader');
+        if (type === 'COLOR') {
+          if (typeof value === 'object' && value.r !== undefined) {
+            const r = Math.round(value.r * 255);
+            const g = Math.round(value.g * 255);
+            const b = Math.round(value.b * 255);
+            const a = value.a !== undefined ? value.a : 1;
+            return `rgba(${r}, ${g}, ${b}, ${a})`;
+          }
+        }
 
-      tbody.innerHTML = '';
+        if (typeof value === 'object') {
+          return JSON.stringify(value);
+        }
 
-      if (currentVariables.length === 0) {
-        const colspan = jsonTokens ? 5 : 3;
-        tbody.innerHTML = `<tr><td colspan="${colspan}" class="no-data">No variables found</td></tr>`;
-        container.classList.remove('hidden');
-        return;
+        return String(value);
       }
 
-      // Show/hide status and actions columns based on whether JSON is loaded
-      if (jsonTokens) {
-        statusHeader.classList.remove('hidden');
-        actionsHeader.classList.remove('hidden');
-      } else {
-        statusHeader.classList.add('hidden');
-        actionsHeader.classList.add('hidden');
-      }
+      function displayVariables() {
+        const container = document.getElementById('tableContainer');
+        const tbody = document.getElementById('tableBody');
+        const statusHeader = document.getElementById('statusHeader');
+        const actionsHeader = document.getElementById('actionsHeader');
 
-      // Flatten JSON tokens if available (step into "dark" or "light" or "primitives" key)
-      let flatTokens = {};
-      if (jsonTokens && jsonTokens.dark ) {
-        flatTokens = flattenTokens(jsonTokens.dark);
-      } else if (jsonTokens && jsonTokens.light) {
-        flatTokens = flattenTokens(jsonTokens.light);
-      } else if (jsonTokens && jsonTokens.primitives) {
-        flatTokens = flattenTokens(jsonTokens.primitives);
-      }
+        tbody.innerHTML = '';
 
-      // Create a set of all token names (from both Figma and JSON)
-      const allTokenNames = new Set([
-        ...currentVariables.map(v => v.name),
-        ...Object.keys(flatTokens)
-      ]);
+        if (currentVariables.length === 0) {
+          const colspan = jsonTokens ? 5 : 3;
+          tbody.innerHTML = `<tr><td colspan="${colspan}" class="no-data">No variables found</td></tr>`;
+          container.classList.remove('hidden');
+          return;
+        }
 
-      // Convert to array and sort
-      const sortedTokenNames = Array.from(allTokenNames).sort();
-
-      sortedTokenNames.forEach(tokenName => {
-        const figmaVar = currentVariables.find(v => v.name === tokenName);
-        const jsonToken = flatTokens[tokenName];
-
-        const row = document.createElement('tr');
-
-        // Status cell
-        const statusCell = document.createElement('td');
-
-        // Only show status badge if JSON file has been uploaded
+        // Show/hide status and actions columns based on whether JSON is loaded
         if (jsonTokens) {
-          let status = 'match';
-          let statusText = 'Match';
-          let statusTooltip = 'This token matches between Figma and the JSON file.';
+          statusHeader.classList.remove('hidden');
+          actionsHeader.classList.remove('hidden');
+        } else {
+          statusHeader.classList.add('hidden');
+          actionsHeader.classList.add('hidden');
+        }
 
-          if (!figmaVar && jsonToken) {
-            // Token in JSON but not in Figma - check for missing dependencies first
-            if (hasMissingDependency(jsonToken.value, allTokenNames)) {
-              status = 'missing-dependency';
-              statusText = 'Missing Dep';
-              const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
-              statusTooltip = `Cannot add: references alias "${aliasRef}" which doesn't exist. Create the dependency first.`;
-            } else {
-              status = 'new';
-              statusText = 'New';
-              statusTooltip = 'This token exists in the JSON file but not in Figma.';
-            }
-          } else if (figmaVar && !jsonToken) {
-            // Token in Figma but not in JSON
-            status = 'removed';
-            statusText = 'Removed';
-            statusTooltip = 'This token exists in Figma but not in the JSON file.';
-          } else if (figmaVar && jsonToken) {
-            // Token exists in both - check if values match
-            let figmaValue, jsonValue;
+        // Flatten JSON tokens if available (step into "dark" or "light" or "primitives" key)
+        let flatTokens = {};
+        if (jsonTokens && jsonTokens.dark) {
+          flatTokens = flattenTokens(jsonTokens.dark);
+        } else if (jsonTokens && jsonTokens.light) {
+          flatTokens = flattenTokens(jsonTokens.light);
+        } else if (jsonTokens && jsonTokens.primitives) {
+          flatTokens = flattenTokens(jsonTokens.primitives);
+        }
 
-            if (figmaVar.isAlias) {
-              // For aliases, compare the alias reference names
-              figmaValue = figmaVar.aliasName;
-              jsonValue = normalizeTokenValue(jsonToken.value, jsonToken.type);
-            } else {
-              // For direct values, normalize both for comparison
-              figmaValue = normalizeTokenValue(figmaVar.value, figmaVar.resolvedType);
-              jsonValue = normalizeTokenValue(jsonToken.value, jsonToken.type);
-            }
+        // Create a set of all token names (from both Figma and JSON)
+        const allTokenNames = new Set([
+          ...currentVariables.map(v => v.name),
+          ...Object.keys(flatTokens),
+        ]);
 
-            if (figmaValue !== jsonValue) {
-              // Check if the new value has a missing dependency
+        // Convert to array and sort
+        const sortedTokenNames = Array.from(allTokenNames).sort();
+
+        sortedTokenNames.forEach(tokenName => {
+          const figmaVar = currentVariables.find(v => v.name === tokenName);
+          const jsonToken = flatTokens[tokenName];
+
+          const row = document.createElement('tr');
+
+          // Status cell
+          const statusCell = document.createElement('td');
+
+          // Only show status badge if JSON file has been uploaded
+          if (jsonTokens) {
+            let status = 'match';
+            let statusText = 'Match';
+            let statusTooltip = 'This token matches between Figma and the JSON file.';
+
+            if (!figmaVar && jsonToken) {
+              // Token in JSON but not in Figma - check for missing dependencies first
               if (hasMissingDependency(jsonToken.value, allTokenNames)) {
                 status = 'missing-dependency';
                 statusText = 'Missing Dep';
                 const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
-                statusTooltip = `Cannot update: references alias "${aliasRef}" which doesn't exist. Create the dependency first.`;
+                statusTooltip = `Cannot add: references alias "${aliasRef}" which doesn't exist. Create the dependency first.`;
               } else {
-                status = 'updated';
-                statusText = 'Updated';
-                statusTooltip = 'The value of this token differs between Figma and the JSON file.';
+                status = 'new';
+                statusText = 'New';
+                statusTooltip = 'This token exists in the JSON file but not in Figma.';
+              }
+            } else if (figmaVar && !jsonToken) {
+              // Token in Figma but not in JSON
+              status = 'removed';
+              statusText = 'Removed';
+              statusTooltip = 'This token exists in Figma but not in the JSON file.';
+            } else if (figmaVar && jsonToken) {
+              // Token exists in both - check if values match
+              let figmaValue, jsonValue;
+
+              if (figmaVar.isAlias) {
+                // For aliases, compare the alias reference names
+                figmaValue = figmaVar.aliasName;
+                jsonValue = normalizeTokenValue(jsonToken.value, jsonToken.type);
+              } else {
+                // For direct values, normalize both for comparison
+                figmaValue = normalizeTokenValue(figmaVar.value, figmaVar.resolvedType);
+                jsonValue = normalizeTokenValue(jsonToken.value, jsonToken.type);
+              }
+
+              if (figmaValue !== jsonValue) {
+                // Check if the new value has a missing dependency
+                if (hasMissingDependency(jsonToken.value, allTokenNames)) {
+                  status = 'missing-dependency';
+                  statusText = 'Missing Dep';
+                  const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
+                  statusTooltip = `Cannot update: references alias "${aliasRef}" which doesn't exist. Create the dependency first.`;
+                } else {
+                  status = 'updated';
+                  statusText = 'Updated';
+                  statusTooltip =
+                    'The value of this token differs between Figma and the JSON file.';
+                }
               }
             }
+
+            const statusBadge = document.createElement('span');
+            statusBadge.className = `status-badge status-${status}`;
+            statusBadge.textContent = statusText;
+            statusBadge.title = statusTooltip;
+            statusCell.appendChild(statusBadge);
           }
 
-          const statusBadge = document.createElement('span');
-          statusBadge.className = `status-badge status-${status}`;
-          statusBadge.textContent = statusText;
-          statusBadge.title = statusTooltip;
-          statusCell.appendChild(statusBadge);
-        }
+          // Name cell
+          const nameCell = document.createElement('td');
+          nameCell.textContent = tokenName;
 
-        // Name cell
-        const nameCell = document.createElement('td');
-        nameCell.textContent = tokenName;
+          // Add alias badge if this is an alias
+          if (figmaVar && figmaVar.isAlias) {
+            const badge = document.createElement('span');
+            badge.className = 'alias-badge';
+            badge.textContent = 'ALIAS';
+            nameCell.appendChild(badge);
+          }
 
-        // Add alias badge if this is an alias
-        if (figmaVar && figmaVar.isAlias) {
-          const badge = document.createElement('span');
-          badge.className = 'alias-badge';
-          badge.textContent = 'ALIAS';
-          nameCell.appendChild(badge);
-        }
+          // Type cell
+          const typeCell = document.createElement('td');
+          if (figmaVar) {
+            typeCell.textContent = figmaVar.resolvedType;
+          } else if (jsonToken) {
+            typeCell.textContent = jsonToken.type || 'N/A';
+          }
 
-        // Type cell
-        const typeCell = document.createElement('td');
-        if (figmaVar) {
-          typeCell.textContent = figmaVar.resolvedType;
-        } else if (jsonToken) {
-          typeCell.textContent = jsonToken.type || 'N/A';
-        }
+          // Value cell
+          const valueCell = document.createElement('td');
 
-        // Value cell
-        const valueCell = document.createElement('td');
-
-        // If JSON is loaded, show JSON value; otherwise show Figma value
-        if (jsonTokens && jsonToken) {
-          // Show JSON value (either alias reference or direct value)
-          if (typeof jsonToken.value === 'string' && jsonToken.value.startsWith('{') && jsonToken.value.endsWith('}')) {
-            // It's an alias reference - show with arrow notation
-            const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
-            valueCell.textContent = `→ ${aliasRef}`;
+          // If JSON is loaded, show JSON value; otherwise show Figma value
+          if (jsonTokens && jsonToken) {
+            // Show JSON value (either alias reference or direct value)
+            if (
+              typeof jsonToken.value === 'string' &&
+              jsonToken.value.startsWith('{') &&
+              jsonToken.value.endsWith('}')
+            ) {
+              // It's an alias reference - show with arrow notation
+              const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
+              valueCell.textContent = `→ ${aliasRef}`;
+              valueCell.className = 'alias-info';
+            } else {
+              valueCell.textContent = normalizeTokenValue(jsonToken.value, jsonToken.type);
+            }
+          } else if (figmaVar && figmaVar.isAlias && figmaVar.aliasName) {
+            // No JSON loaded, show Figma alias
+            valueCell.textContent = `→ ${figmaVar.aliasName}`;
             valueCell.className = 'alias-info';
-          } else {
-            valueCell.textContent = normalizeTokenValue(jsonToken.value, jsonToken.type);
-          }
-        } else if (figmaVar && figmaVar.isAlias && figmaVar.aliasName) {
-          // No JSON loaded, show Figma alias
-          valueCell.textContent = `→ ${figmaVar.aliasName}`;
-          valueCell.className = 'alias-info';
-          valueCell.setAttribute('data-alias-id', figmaVar.aliasId);
-        } else if (figmaVar) {
-          // No JSON loaded, show Figma direct value
-          valueCell.textContent = formatValue(figmaVar.value, figmaVar.resolvedType);
-        }
-
-        // Actions cell
-        const actionsCell = document.createElement('td');
-        if (jsonTokens && status !== 'match' && status !== 'missing-dependency') {
-          const button = document.createElement('button');
-          button.className = `action-button action-${status}`;
-
-          if (status === 'new') {
-            button.textContent = 'Add to Figma';
-            button.onclick = () => syncToken('add', tokenName, jsonToken);
-          } else if (status === 'removed') {
-            button.textContent = 'Remove from Figma';
-            button.onclick = () => syncToken('remove', tokenName, figmaVar);
-          } else if (status === 'updated') {
-            button.textContent = 'Update in Figma';
-            button.onclick = () => syncToken('update', tokenName, jsonToken, figmaVar);
+            valueCell.setAttribute('data-alias-id', figmaVar.aliasId);
+          } else if (figmaVar) {
+            // No JSON loaded, show Figma direct value
+            valueCell.textContent = formatValue(figmaVar.value, figmaVar.resolvedType);
           }
 
-          actionsCell.appendChild(button);
-        }
+          // Actions cell
+          const actionsCell = document.createElement('td');
+          if (jsonTokens && status !== 'match' && status !== 'missing-dependency') {
+            const button = document.createElement('button');
+            button.className = `action-button action-${status}`;
 
-        // Only append status and actions cells if JSON is loaded
-        if (jsonTokens) {
-          row.appendChild(statusCell);
-        }
-        row.appendChild(nameCell);
-        row.appendChild(typeCell);
-        row.appendChild(valueCell);
-        if (jsonTokens) {
-          row.appendChild(actionsCell);
-        }
+            if (status === 'new') {
+              button.textContent = 'Add to Figma';
+              button.onclick = () => syncToken('add', tokenName, jsonToken);
+            } else if (status === 'removed') {
+              button.textContent = 'Remove from Figma';
+              button.onclick = () => syncToken('remove', tokenName, figmaVar);
+            } else if (status === 'updated') {
+              button.textContent = 'Update in Figma';
+              button.onclick = () => syncToken('update', tokenName, jsonToken, figmaVar);
+            }
 
-        tbody.appendChild(row);
+            actionsCell.appendChild(button);
+          }
+
+          // Only append status and actions cells if JSON is loaded
+          if (jsonTokens) {
+            row.appendChild(statusCell);
+          }
+          row.appendChild(nameCell);
+          row.appendChild(typeCell);
+          row.appendChild(valueCell);
+          if (jsonTokens) {
+            row.appendChild(actionsCell);
+          }
+
+          tbody.appendChild(row);
+        });
+
+        container.classList.remove('hidden');
+      }
+
+      // Event listeners
+      document.getElementById('collectionSelect').addEventListener('change', e => {
+        const collectionId = e.target.value;
+
+        // Reset mode select, file input, and table
+        document.getElementById('tableContainer').classList.add('hidden');
+        document.getElementById('tokenFileInput').disabled = true;
+        document.getElementById('tokenFileInput').value = '';
+        jsonTokens = null;
+
+        if (collectionId) {
+          populateModeSelect(collectionId);
+        } else {
+          document.getElementById('modeSelect').disabled = true;
+          document.getElementById('modeSelect').innerHTML =
+            '<option value="">Select a collection first</option>';
+        }
       });
 
-      container.classList.remove('hidden');
-    }
+      document.getElementById('modeSelect').addEventListener('change', e => {
+        const modeId = e.target.value;
+        const collectionId = document.getElementById('collectionSelect').value;
 
-    // Event listeners
-    document.getElementById('collectionSelect').addEventListener('change', (e) => {
-      const collectionId = e.target.value;
+        if (modeId && collectionId) {
+          // Enable file picker
+          document.getElementById('tokenFileInput').disabled = false;
 
-      // Reset mode select, file input, and table
-      document.getElementById('tableContainer').classList.add('hidden');
-      document.getElementById('tokenFileInput').disabled = true;
-      document.getElementById('tokenFileInput').value = '';
-      jsonTokens = null;
-
-      if (collectionId) {
-        populateModeSelect(collectionId);
-      } else {
-        document.getElementById('modeSelect').disabled = true;
-        document.getElementById('modeSelect').innerHTML = '<option value="">Select a collection first</option>';
-      }
-    });
-
-    document.getElementById('modeSelect').addEventListener('change', (e) => {
-      const modeId = e.target.value;
-      const collectionId = document.getElementById('collectionSelect').value;
-
-      if (modeId && collectionId) {
-        // Enable file picker
-        document.getElementById('tokenFileInput').disabled = false;
-
-        // Request variables from plugin code
-        parent.postMessage({
-          pluginMessage: {
-            type: 'get-variables',
-            collectionId: collectionId,
-            modeId: modeId
-          }
-        }, '*');
-      } else {
-        document.getElementById('tokenFileInput').disabled = true;
-      }
-    });
-
-    document.getElementById('tokenFileInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) {
-        jsonTokens = null;
-        displayVariables();
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          jsonTokens = JSON.parse(event.target.result);
-          console.log('Loaded JSON tokens:', jsonTokens);
-          displayVariables(); // Refresh the table with comparison
-        } catch (error) {
-          console.error('Error parsing JSON file:', error);
-          alert('Error parsing JSON file. Please check the file format.');
-          jsonTokens = null;
+          // Request variables from plugin code
+          parent.postMessage(
+            {
+              pluginMessage: {
+                type: 'get-variables',
+                collectionId: collectionId,
+                modeId: modeId,
+              },
+            },
+            '*'
+          );
+        } else {
+          document.getElementById('tokenFileInput').disabled = true;
         }
-      };
-      reader.readAsText(file);
-    });
-  </script>
-</body>
+      });
+
+      document.getElementById('tokenFileInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) {
+          jsonTokens = null;
+          displayVariables();
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = event => {
+          try {
+            jsonTokens = JSON.parse(event.target.result);
+            console.log('Loaded JSON tokens:', jsonTokens);
+            displayVariables(); // Refresh the table with comparison
+          } catch (error) {
+            console.error('Error parsing JSON file:', error);
+            alert('Error parsing JSON file. Please check the file format.');
+            jsonTokens = null;
+          }
+        };
+        reader.readAsText(file);
+      });
+    </script>
+  </body>
 </html>

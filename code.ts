@@ -15,7 +15,33 @@ const fetchCollections = async () => {
   return await figma.variables.getLocalVariableCollectionsAsync();
 };
 
-fetchCollections().then(collections => {
+const getVariablesForMode = async (collectionId: string, modeId: string) => {
+  // Get the collection
+  const collection = await figma.variables.getVariableCollectionByIdAsync(collectionId);
+
+  if (!collection) {
+    console.log("Collection not found");
+    return [];
+  }
+
+  // Get all variables in the collection
+  const variables = await Promise.all(
+    collection.variableIds.map(id => figma.variables.getVariableByIdAsync(id))
+  );
+
+  // Return variables with their values for the specific mode
+  return variables
+    .filter(v => v !== null)
+    .map(variable => ({
+      id: variable!.id,
+      name: variable!.name,
+      resolvedType: variable!.resolvedType,
+      value: variable!.valuesByMode[modeId],
+      scopes: variable!.scopes
+    }));
+};
+
+fetchCollections().then(async collections => {
   console.log(collections);
   if (collections.length === 0) {
     console.log("No variable collections found.");
@@ -25,7 +51,18 @@ fetchCollections().then(collections => {
       collection.modes.forEach(mode => {
         console.log(`Mode Name: ${mode.name}, ID: ${mode.modeId}`);
       });
-      
+
+    });
+
+
+    const firstCollection = collections[0];
+    const firstMode = firstCollection.modes[0];
+
+    console.log(`\nFetching variables for Collection: ${firstCollection.name}, Mode: ${firstMode.name}`);
+    const variables = await getVariablesForMode(firstCollection.id, firstMode.modeId);
+    console.log(`Found ${variables.length} variables:`);
+    variables.forEach(v => {
+      console.log(`  - ${v.name} (${v.resolvedType}):`, v.value);
     });
   }
 }).catch(error => {

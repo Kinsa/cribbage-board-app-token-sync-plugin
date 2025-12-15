@@ -35,10 +35,19 @@
       background: white;
     }
 
-    select:disabled {
+    select:disabled, input[type="file"]:disabled {
       background: #f5f5f5;
       color: #999;
       cursor: not-allowed;
+    }
+
+    input[type="file"] {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 12px;
+      background: white;
     }
 
     #tableContainer {
@@ -81,7 +90,7 @@
     .alias-badge {
       display: inline-block;
       background: #e3f2fd;
-      color: #1976d2;
+      color: #0d47a1;
       padding: 2px 6px;
       border-radius: 3px;
       font-size: 10px;
@@ -92,6 +101,35 @@
     .alias-info {
       color: #333;
       font-size: 12px;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .status-new {
+      background: #e8f5e9;
+      color: #1b5e20;
+    }
+
+    .status-removed {
+      background: #ffebee;
+      color: #b71c1c;
+    }
+
+    .status-updated {
+      background: #fff3e0;
+      color: #e65100;
+    }
+
+    .status-match {
+      background: #f5f5f5;
+      color: #424242;
     }
   </style>
 </head>
@@ -112,11 +150,17 @@
     </select>
   </div>
 
+  <div class="form-group">
+    <label for="tokenFileInput">3. Upload Tokens JSON File to Compare (Optional)</label>
+    <input type="file" id="tokenFileInput" accept=".json" disabled>
+  </div>
+
   <div id="tableContainer" class="hidden">
     <h3 style="font-size: 14px; margin: 0 0 12px 0;">Variables</h3>
     <table id="variablesTable">
       <thead>
         <tr>
+          <th id="statusHeader" class="hidden">Status</th>
           <th>Name</th>
           <th>Type</th>
           <th>Value</th>
@@ -130,6 +174,7 @@
   <script>
     let collections = [];
     let currentVariables = [];
+    let jsonTokens = null;
 
     // Request collections from plugin code
     parent.postMessage({ pluginMessage: { type: 'get-collections' } }, '*');
@@ -180,6 +225,37 @@
       select.disabled = false;
     }
 
+    // Flatten nested JSON token structure into a flat map (using slashes to match Figma naming)
+    function flattenTokens(obj, parentKey = '') {
+      const result = {};
+
+      for (const key in obj) {
+        const newKey = parentKey ? `${parentKey}/${key}` : key;
+
+        // Check if this is a token definition (has $value)
+        if (obj[key] && typeof obj[key] === 'object' && '$value' in obj[key]) {
+          result[newKey] = {
+            value: obj[key].$value,
+            type: obj[key].$type,
+            description: obj[key].$description
+          };
+        } else if (obj[key] && typeof obj[key] === 'object') {
+          // Recursively flatten nested objects
+          Object.assign(result, flattenTokens(obj[key], newKey));
+        }
+      }
+
+      return result;
+    }
+
+    // Normalize token value for comparison (remove braces from aliases and convert dots to slashes)
+    function normalizeTokenValue(value) {
+      if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
+        return value.slice(1, -1).replace(/\./g, '/'); // Remove { and } and replace all dots with slashes
+      }
+      return value;
+    }
+
     function formatValue(value, type) {
       if (value === null || value === undefined) {
         return 'N/A';
@@ -205,45 +281,125 @@
     function displayVariables() {
       const container = document.getElementById('tableContainer');
       const tbody = document.getElementById('tableBody');
+      const statusHeader = document.getElementById('statusHeader');
 
       tbody.innerHTML = '';
 
       if (currentVariables.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="3" class="no-data">No variables found</td></tr>';
+        const colspan = jsonTokens ? 4 : 3;
+        tbody.innerHTML = `<tr><td colspan="${colspan}" class="no-data">No variables found</td></tr>`;
         container.classList.remove('hidden');
         return;
       }
 
-      currentVariables.forEach(variable => {
+      // Show/hide status column based on whether JSON is loaded
+      if (jsonTokens) {
+        statusHeader.classList.remove('hidden');
+      } else {
+        statusHeader.classList.add('hidden');
+      }
+
+      // Flatten JSON tokens if available (step into "dark" or "light" or "primitives" key)
+      let flatTokens = {};
+      if (jsonTokens && jsonTokens.dark ) {
+        flatTokens = flattenTokens(jsonTokens.dark);
+      } else if (jsonTokens && jsonTokens.light) {
+        flatTokens = flattenTokens(jsonTokens.light);
+      } else if (jsonTokens && jsonTokens.primitives) {
+        flatTokens = flattenTokens(jsonTokens.primitives);
+      }
+
+      // Create a set of all token names (from both Figma and JSON)
+      const allTokenNames = new Set([
+        ...currentVariables.map(v => v.name),
+        ...Object.keys(flatTokens)
+      ]);
+
+      // Convert to array and sort
+      const sortedTokenNames = Array.from(allTokenNames).sort();
+
+      sortedTokenNames.forEach(tokenName => {
+        const figmaVar = currentVariables.find(v => v.name === tokenName);
+        const jsonToken = flatTokens[tokenName];
+
         const row = document.createElement('tr');
 
+        // Status cell
+        const statusCell = document.createElement('td');
+
+        // Only show status badge if JSON file has been uploaded
+        if (jsonTokens) {
+          let status = 'match';
+          let statusText = 'Match';
+          let statusTooltip = 'This token matches between Figma and the JSON file.';
+
+          if (!figmaVar && jsonToken) {
+            // Token in JSON but not in Figma
+            status = 'new';
+            statusText = 'New';
+            statusTooltip = 'This token exists in the JSON file but not in Figma.';
+          } else if (figmaVar && !jsonToken) {
+            // Token in Figma but not in JSON
+            status = 'removed';
+            statusText = 'Removed';
+            statusTooltip = 'This token exists in Figma but not in the JSON file.';
+          } else if (figmaVar && jsonToken) {
+            // Token exists in both - check if values match
+            const figmaValue = figmaVar.isAlias ? figmaVar.aliasName : formatValue(figmaVar.value, figmaVar.resolvedType);
+            const jsonValue = normalizeTokenValue(jsonToken.value);
+
+            if (figmaValue !== jsonValue) {
+              status = 'updated';
+              statusText = 'Updated';
+              statusTooltip = 'The value of this token differs between Figma and the JSON file.';
+            }
+          }
+
+          const statusBadge = document.createElement('span');
+          statusBadge.className = `status-badge status-${status}`;
+          statusBadge.textContent = statusText;
+          statusBadge.title = statusTooltip;
+          statusCell.appendChild(statusBadge);
+        }
+
+        // Name cell
         const nameCell = document.createElement('td');
-        nameCell.textContent = variable.name;
+        nameCell.textContent = tokenName;
 
         // Add alias badge if this is an alias
-        if (variable.isAlias) {
+        if (figmaVar && figmaVar.isAlias) {
           const badge = document.createElement('span');
           badge.className = 'alias-badge';
           badge.textContent = 'ALIAS';
           nameCell.appendChild(badge);
         }
 
+        // Type cell
         const typeCell = document.createElement('td');
-        typeCell.textContent = variable.resolvedType;
-
-        const valueCell = document.createElement('td');
-
-        // Show alias information
-        if (variable.isAlias && variable.aliasName) {
-          valueCell.textContent = `→ ${variable.aliasName}`;
-          valueCell.className = 'alias-info';
-
-          // Store alias ID in data attribute for future token comparison
-          valueCell.setAttribute('data-alias-id', variable.aliasId);
-        } else {
-          valueCell.textContent = formatValue(variable.value, variable.resolvedType);
+        if (figmaVar) {
+          typeCell.textContent = figmaVar.resolvedType;
+        } else if (jsonToken) {
+          typeCell.textContent = jsonToken.type || 'N/A';
         }
 
+        // Value cell
+        const valueCell = document.createElement('td');
+
+        if (figmaVar && figmaVar.isAlias && figmaVar.aliasName) {
+          valueCell.textContent = `→ ${figmaVar.aliasName}`;
+          valueCell.className = 'alias-info';
+          valueCell.setAttribute('data-alias-id', figmaVar.aliasId);
+        } else if (figmaVar) {
+          valueCell.textContent = formatValue(figmaVar.value, figmaVar.resolvedType);
+        } else if (jsonToken) {
+          // Show JSON value for "New" tokens
+          valueCell.textContent = normalizeTokenValue(jsonToken.value);
+        }
+
+        // Only append status cell if JSON is loaded
+        if (jsonTokens) {
+          row.appendChild(statusCell);
+        }
         row.appendChild(nameCell);
         row.appendChild(typeCell);
         row.appendChild(valueCell);
@@ -258,8 +414,11 @@
     document.getElementById('collectionSelect').addEventListener('change', (e) => {
       const collectionId = e.target.value;
 
-      // Reset mode select and table
+      // Reset mode select, file input, and table
       document.getElementById('tableContainer').classList.add('hidden');
+      document.getElementById('tokenFileInput').disabled = true;
+      document.getElementById('tokenFileInput').value = '';
+      jsonTokens = null;
 
       if (collectionId) {
         populateModeSelect(collectionId);
@@ -274,6 +433,9 @@
       const collectionId = document.getElementById('collectionSelect').value;
 
       if (modeId && collectionId) {
+        // Enable file picker
+        document.getElementById('tokenFileInput').disabled = false;
+
         // Request variables from plugin code
         parent.postMessage({
           pluginMessage: {
@@ -282,7 +444,32 @@
             modeId: modeId
           }
         }, '*');
+      } else {
+        document.getElementById('tokenFileInput').disabled = true;
       }
+    });
+
+    document.getElementById('tokenFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) {
+        jsonTokens = null;
+        displayVariables();
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          jsonTokens = JSON.parse(event.target.result);
+          console.log('Loaded JSON tokens:', jsonTokens);
+          displayVariables(); // Refresh the table with comparison
+        } catch (error) {
+          console.error('Error parsing JSON file:', error);
+          alert('Error parsing JSON file. Please check the file format.');
+          jsonTokens = null;
+        }
+      };
+      reader.readAsText(file);
     });
   </script>
 </body>

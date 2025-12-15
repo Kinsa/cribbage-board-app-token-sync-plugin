@@ -131,6 +131,45 @@
       background: #f5f5f5;
       color: #424242;
     }
+
+    .status-missing-dependency {
+      background: #fff9c4;
+      color: #bc5100;
+    }
+
+    .action-button {
+      padding: 4px 8px;
+      border: none;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-left: 8px;
+    }
+
+    .action-button:hover {
+      opacity: 0.8;
+    }
+
+    .action-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .action-add {
+      background: #1b5e20;
+      color: white;
+    }
+
+    .action-remove {
+      background: #b71c1c;
+      color: white;
+    }
+
+    .action-update {
+      background: #e65100;
+      color: white;
+    }
   </style>
 </head>
 <body>
@@ -164,6 +203,7 @@
           <th>Name</th>
           <th>Type</th>
           <th>Value</th>
+          <th id="actionsHeader" class="hidden">Actions</th>
         </tr>
       </thead>
       <tbody id="tableBody">
@@ -189,8 +229,40 @@
       } else if (msg.type === 'variables-data') {
         currentVariables = msg.variables;
         displayVariables();
+      } else if (msg.type === 'sync-complete') {
+        alert(msg.message);
+        // Refresh variables after sync
+        const collectionId = document.getElementById('collectionSelect').value;
+        const modeId = document.getElementById('modeSelect').value;
+        parent.postMessage({
+          pluginMessage: {
+            type: 'get-variables',
+            collectionId: collectionId,
+            modeId: modeId
+          }
+        }, '*');
+      } else if (msg.type === 'sync-error') {
+        alert('Error: ' + msg.message);
       }
     };
+
+    // Sync token function
+    function syncToken(action, tokenName, jsonToken, figmaVar) {
+      const collectionId = document.getElementById('collectionSelect').value;
+      const modeId = document.getElementById('modeSelect').value;
+
+      parent.postMessage({
+        pluginMessage: {
+          type: 'sync-token',
+          action: action,
+          tokenName: tokenName,
+          jsonToken: jsonToken,
+          figmaVar: figmaVar,
+          collectionId: collectionId,
+          modeId: modeId
+        }
+      }, '*');
+    }
 
     function populateCollectionSelect() {
       const select = document.getElementById('collectionSelect');
@@ -306,6 +378,16 @@
       return value;
     }
 
+    // Check if a token value references an alias that doesn't exist
+    function hasMissingDependency(tokenValue, allTokenNames) {
+      if (typeof tokenValue === 'string' && tokenValue.startsWith('{') && tokenValue.endsWith('}')) {
+        const aliasRef = tokenValue.slice(1, -1).replace(/\./g, '/');
+        // Check if the referenced token exists in our token list
+        return !allTokenNames.has(aliasRef);
+      }
+      return false;
+    }
+
     function formatValue(value, type) {
       if (value === null || value === undefined) {
         return 'N/A';
@@ -332,21 +414,24 @@
       const container = document.getElementById('tableContainer');
       const tbody = document.getElementById('tableBody');
       const statusHeader = document.getElementById('statusHeader');
+      const actionsHeader = document.getElementById('actionsHeader');
 
       tbody.innerHTML = '';
 
       if (currentVariables.length === 0) {
-        const colspan = jsonTokens ? 4 : 3;
+        const colspan = jsonTokens ? 5 : 3;
         tbody.innerHTML = `<tr><td colspan="${colspan}" class="no-data">No variables found</td></tr>`;
         container.classList.remove('hidden');
         return;
       }
 
-      // Show/hide status column based on whether JSON is loaded
+      // Show/hide status and actions columns based on whether JSON is loaded
       if (jsonTokens) {
         statusHeader.classList.remove('hidden');
+        actionsHeader.classList.remove('hidden');
       } else {
         statusHeader.classList.add('hidden');
+        actionsHeader.classList.add('hidden');
       }
 
       // Flatten JSON tokens if available (step into "dark" or "light" or "primitives" key)
@@ -384,10 +469,17 @@
           let statusTooltip = 'This token matches between Figma and the JSON file.';
 
           if (!figmaVar && jsonToken) {
-            // Token in JSON but not in Figma
-            status = 'new';
-            statusText = 'New';
-            statusTooltip = 'This token exists in the JSON file but not in Figma.';
+            // Token in JSON but not in Figma - check for missing dependencies first
+            if (hasMissingDependency(jsonToken.value, allTokenNames)) {
+              status = 'missing-dependency';
+              statusText = 'Missing Dep';
+              const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
+              statusTooltip = `Cannot add: references alias "${aliasRef}" which doesn't exist. Create the dependency first.`;
+            } else {
+              status = 'new';
+              statusText = 'New';
+              statusTooltip = 'This token exists in the JSON file but not in Figma.';
+            }
           } else if (figmaVar && !jsonToken) {
             // Token in Figma but not in JSON
             status = 'removed';
@@ -408,9 +500,17 @@
             }
 
             if (figmaValue !== jsonValue) {
-              status = 'updated';
-              statusText = 'Updated';
-              statusTooltip = 'The value of this token differs between Figma and the JSON file.';
+              // Check if the new value has a missing dependency
+              if (hasMissingDependency(jsonToken.value, allTokenNames)) {
+                status = 'missing-dependency';
+                statusText = 'Missing Dep';
+                const aliasRef = jsonToken.value.slice(1, -1).replace(/\./g, '/');
+                statusTooltip = `Cannot update: references alias "${aliasRef}" which doesn't exist. Create the dependency first.`;
+              } else {
+                status = 'updated';
+                statusText = 'Updated';
+                statusTooltip = 'The value of this token differs between Figma and the JSON file.';
+              }
             }
           }
 
@@ -455,13 +555,36 @@
           valueCell.textContent = normalizeTokenValue(jsonToken.value);
         }
 
-        // Only append status cell if JSON is loaded
+        // Actions cell
+        const actionsCell = document.createElement('td');
+        if (jsonTokens && status !== 'match' && status !== 'missing-dependency') {
+          const button = document.createElement('button');
+          button.className = `action-button action-${status}`;
+
+          if (status === 'new') {
+            button.textContent = 'Add to Figma';
+            button.onclick = () => syncToken('add', tokenName, jsonToken);
+          } else if (status === 'removed') {
+            button.textContent = 'Remove from Figma';
+            button.onclick = () => syncToken('remove', tokenName, figmaVar);
+          } else if (status === 'updated') {
+            button.textContent = 'Update in Figma';
+            button.onclick = () => syncToken('update', tokenName, jsonToken, figmaVar);
+          }
+
+          actionsCell.appendChild(button);
+        }
+
+        // Only append status and actions cells if JSON is loaded
         if (jsonTokens) {
           row.appendChild(statusCell);
         }
         row.appendChild(nameCell);
         row.appendChild(typeCell);
         row.appendChild(valueCell);
+        if (jsonTokens) {
+          row.appendChild(actionsCell);
+        }
 
         tbody.appendChild(row);
       });

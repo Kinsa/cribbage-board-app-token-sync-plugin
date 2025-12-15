@@ -230,6 +230,7 @@
       const result = {};
 
       for (const key in obj) {
+        // Figma uses `/` as separator for nested tokens
         const newKey = parentKey ? `${parentKey}/${key}` : key;
 
         // Check if this is a token definition (has $value)
@@ -248,10 +249,11 @@
       return result;
     }
 
-    // Normalize token value for comparison (remove braces from aliases and convert dots to slashes)
+    // Normalize token value for comparison (remove braces from aliases)
+    // Note: dots are already converted to slashes in flattenTokens when building token names
     function normalizeTokenValue(value) {
       if (typeof value === 'string' && value.startsWith('{') && value.endsWith('}')) {
-        return value.slice(1, -1).replace(/\./g, '/'); // Remove { and } and replace all dots with slashes
+        return value.slice(1, -1).replace(/\./g, '/'); // Remove { and } and convert dots to slashes for alias references
       }
       return value;
     }
